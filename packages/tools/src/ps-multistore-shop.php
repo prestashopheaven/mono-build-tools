@@ -227,10 +227,14 @@ function msIsolation(string $module): array
     msShopLog('isolation: shop ids ' . json_encode($ids) . ', keys ' . json_encode($keys) . ' (true = string value)');
 
     foreach ($keys as $key => $isString) {
-        $global = Configuration::get($key, null, 0, 0);
+        // A multilingual key (rows in configuration_lang, e.g. a title per language) is read and written per
+        // language: a plain value next to the language rows is never read back (Configuration keeps only the
+        // language values of such a row), so shop 1 would seem to have lost the global value.
+        $idLang = msLangOfKey($key);
+        $global = Configuration::get($key, $idLang, 0, 0);
         // Before: every shop inherits the global value.
         foreach ($shopGroups as $idShop => $idGroup) {
-            $value = Configuration::get($key, null, $idGroup, $idShop);
+            $value = Configuration::get($key, $idLang, $idGroup, $idShop);
             if ((string) $value !== (string) $global) {
                 $problems[] = "$key: shop $idShop has its own value " . json_encode($value) . ' before any was set (expected the global value ' . json_encode($global) . ', MS-03).';
             }
@@ -239,20 +243,23 @@ function msIsolation(string $module): array
         $markers = $isString
             ? ['gl' => "ms-gl-$key.", 's2' => "ms-s2-$key.", 'g2' => "ms-g2-$key."]
             : ['gl' => (string) $global, 's2' => (string) $global, 'g2' => (string) $global];
-        $state['keys'][$key] = ['string' => $isString, 'global' => $global, 'markers' => $markers];
-        msShopLog("isolation: $key: global " . json_encode($global) . ', writing ' . json_encode($markers));
+        $state['keys'][$key] = [
+            'string' => $isString, 'lang' => $idLang, 'markers' => $markers,
+            'global' => $idLang === null ? $global : msLangValues($key),
+        ];
+        msShopLog("isolation: $key: global " . json_encode($global) . ($idLang === null ? '' : " (language $idLang)") . ', writing ' . json_encode($markers));
         if ($isString) {
-            Configuration::updateGlobalValue($key, $markers['gl']);
+            Configuration::updateGlobalValue($key, msValueFor($idLang, $markers['gl']));
         }
         // Shop and group explicitly: with null, updateValue() takes the id from the context
         // (here shop 1), so (..., $group, null) would write a value for shop 1, not for the group.
-        Configuration::updateValue($key, $markers['s2'], false, 1, $ids['shop2']);
-        Configuration::updateValue($key, $markers['g2'], false, $ids['group2'], 0);
+        Configuration::updateValue($key, msValueFor($idLang, $markers['s2']), false, 1, $ids['shop2']);
+        Configuration::updateValue($key, msValueFor($idLang, $markers['g2']), false, $ids['group2'], 0);
         Configuration::clearConfigurationCacheForTesting();
 
         $expected = [1 => $markers['gl'], $ids['shop2'] => $markers['s2'], $ids['shop3'] => $markers['g2']];
         foreach ($expected as $idShop => $want) {
-            $got = (string) Configuration::get($key, null, $shopGroups[$idShop], $idShop);
+            $got = (string) Configuration::get($key, $idLang, $shopGroups[$idShop], $idShop);
             if ($got !== $want) {
                 $problems[] = "$key: shop $idShop reads " . json_encode($got) . ', expected ' . json_encode($want) . '.';
             }
@@ -265,6 +272,54 @@ function msIsolation(string $module): array
     msShopLog('isolation: state saved in ' . MS_STATE_FILE . ', ' . count($problems) . ' problem(s)');
 
     return ['ok' => $problems === [], 'problems' => $problems, 'keys' => array_keys($state['keys'])];
+}
+
+/**
+ * The language to check a multilingual key in (the default language), or null for a plain key. A key is
+ * multilingual when one of its rows has values in configuration_lang.
+ */
+function msLangOfKey(string $key): ?int
+{
+    $p = _DB_PREFIX_;
+    $isLang = (bool) Db::getInstance()->getValue(
+        'SELECT 1 FROM `' . $p . 'configuration` c INNER JOIN `' . $p . 'configuration_lang` cl ON cl.id_configuration = c.id_configuration'
+        . ' WHERE c.name = \'' . pSQL($key) . '\''
+    );
+
+    return $isLang ? (int) Configuration::get('PS_LANG_DEFAULT', null, 0, 0) : null;
+}
+
+/**
+ * The value to write: the marker itself for a plain key, the marker in every language for a multilingual one.
+ *
+ * @return string|array<int, string>
+ */
+function msValueFor(?int $idLang, string $value): string|array
+{
+    if ($idLang === null) {
+        return $value;
+    }
+    $values = [];
+    foreach (Language::getIDs(false) as $id) {
+        $values[(int) $id] = $value;
+    }
+
+    return $values;
+}
+
+/**
+ * The global values of a multilingual key per language, to put back after the check.
+ *
+ * @return array<int, string>
+ */
+function msLangValues(string $key): array
+{
+    $values = [];
+    foreach (Language::getIDs(false) as $id) {
+        $values[(int) $id] = (string) Configuration::get($key, (int) $id, 0, 0);
+    }
+
+    return $values;
 }
 
 /**
@@ -315,15 +370,16 @@ function msKeepCheck(string $module = ''): array
             }
             continue;
         }
-        $s2 = Configuration::get($key, null, 1, (int) $state['ids']['shop2']);
+        $idLang = isset($info['lang']) ? (int) $info['lang'] : null;
+        $s2 = Configuration::get($key, $idLang, 1, (int) $state['ids']['shop2']);
         if (!msHasScope($key, 's' . $state['ids']['shop2']) || (string) $s2 !== $info['markers']['s2']) {
             $problems[] = "$key: the value of shop 2 changed or was removed by the upgrade (now " . json_encode($s2) . ', MS-03).';
         }
-        $g2 = Configuration::get($key, null, (int) $state['ids']['group2'], 0);
+        $g2 = Configuration::get($key, $idLang, (int) $state['ids']['group2'], 0);
         if (!msHasScope($key, 'g' . $state['ids']['group2']) || (string) $g2 !== $info['markers']['g2']) {
             $problems[] = "$key: the value of group 2 changed or was removed by the upgrade (now " . json_encode($g2) . ', MS-03).';
         }
-        if ($info['string'] && (string) Configuration::get($key, null, 0, 0) !== $info['markers']['gl']) {
+        if ($info['string'] && (string) Configuration::get($key, $idLang, 0, 0) !== $info['markers']['gl']) {
             $problems[] = "$key: the global value was overwritten by the upgrade (MS-03).";
         }
     }

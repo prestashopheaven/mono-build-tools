@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.10.1] - 2026-12-02
+
+### Opgelost
+- De multistore-check van de winkeltests ("values per shop and group", de keep-check na een upgrade en de reset)
+  leest en schrijft een meertalige configuratiesleutel (rijen in configuration_lang, bijv. een bloktitel per taal) per
+  taal. Eerst werd een gewone markering naast de taalrijen nooit teruggelezen en leek winkel 1 de globale waarde kwijt
+  (gevonden in heavenproductfaq 1.0.0).
+
 ## [1.10.0] - 2026-12-02
 
 ### Toegevoegd

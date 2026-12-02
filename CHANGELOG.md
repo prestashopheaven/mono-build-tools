@@ -2,6 +2,13 @@
 
 All packages of this monorepo share one version. Per package details: its own `CHANGELOG.md`.
 
+## 1.10.1
+
+- `prestashopheaven/build-tools` 1.10.1: the multistore check of the shop tests ("values per shop and group", the
+  upgrade keep-check and the reset) reads and writes a multilingual configuration key (rows in configuration_lang,
+  e.g. a block title per language) per language. Before, a plain marker next to the language rows was never read
+  back, and shop 1 seemed to have lost the global value (found in heavenproductfaq 1.0.0).
+
 ## 1.10.0
 
 - `prestashopheaven/build-tools` 1.10.0: the FAQ of every module (DOCS-12, George 2026-12-02):
