@@ -42,7 +42,8 @@
  *   ps-module docs doctor                which screenshot and PDF engines are available here
  *
  * Content (written by Claude): docs/content/<iso>/manual.md, docs/content/<iso>/marketing.json,
- * docs/content/<iso>/screenshots.json (captions on the frames), docs/docs.json > marketing (category, price,
+ * docs/content/<iso>/screenshots.json (captions on the frames), docs/content/<iso>/faq.json (the FAQ, DOCS-12),
+ * docs/docs.json > marketing (category, price,
  * benefits, multistore) and > frame (settings of the framed screenshots), docs/content/logo-suggestions/*.svg (3
  * suggestions in the brand colours of branding/brand.json) and docs/content/logo-prompt.md (prompt for a new logo).
  * The module's frame template: docs/frame/frame.html + frame.css (+ images/fonts), created once by init and
@@ -60,6 +61,7 @@ require_once __DIR__ . '/docs-render.php';
 require_once __DIR__ . '/docs-shots.php';
 require_once __DIR__ . '/docs-frames.php';
 require_once __DIR__ . '/docs-cover.php';
+require_once __DIR__ . '/docs-faq.php';
 
 const DOCS_RESOURCES = __DIR__ . '/../resources';
 const DOCS_TODO = '/\bTODO:/';
@@ -450,12 +452,14 @@ function docs_validate(array $ctx): array
     $sourceManual = docs_load_manual($ctx, $ctx['source']);
     $sourceMarketing = docs_load_marketing($ctx, $ctx['source']);
     $sourceCaptions = docs_load_captions($ctx, $ctx['source']);
+    $sourceFaq = docs_load_faq($ctx, $ctx['source']);
     foreach ($ctx['languages'] as $iso) {
         $before = count($issues);
         docs_validate_manual($ctx, $iso, $sourceManual, $add);
         docs_validate_marketing($ctx, $iso, $sourceMarketing, $add);
         docs_validate_captions($ctx, $iso, $sourceCaptions, $add);
-        ps_vlog("validated $iso (manual.md, marketing.json" . (docs_frames_enabled($ctx) ? ', screenshots.json' : '') . '): ' . (count($issues) - $before) . ' problem(s)');
+        docs_validate_faq($ctx, $iso, $sourceFaq, $add);
+        ps_vlog("validated $iso (manual.md, marketing.json" . (docs_frames_enabled($ctx) ? ', screenshots.json' : '') . ', faq.json): ' . (count($issues) - $before) . ' problem(s)');
     }
 
     return $issues;
@@ -1106,9 +1110,24 @@ function docs_cmd_init(array $ctx): int
             }
         }
     }
+    $faqFile = docs_faq_file($ctx, $ctx['source']);
+    if (!is_file($faqFile)) {
+        @mkdir(dirname($faqFile), 0775, true);
+        docs_write_json($faqFile, docs_faq_skeleton($ctx));
+        $created[] = docs_rel($ctx, $faqFile) . ' (the FAQ, DOCS-12)';
+    }
     foreach ($ctx['languages'] as $iso) {
         if ($iso === $ctx['source']) {
             continue;
+        }
+        $faqCopy = docs_faq_file($ctx, $iso);
+        $sourceFaq = docs_load_faq($ctx, $ctx['source']);
+        if (!is_file($faqCopy) && $sourceFaq !== null && !isset($sourceFaq['_error'])) {
+            $sourceFaq['_meta']['language'] = $iso;
+            unset($sourceFaq['_meta']['translated_from']);
+            @mkdir(dirname($faqCopy), 0775, true);
+            docs_write_json($faqCopy, $sourceFaq);
+            $created[] = docs_rel($ctx, $faqCopy) . ' (copy of ' . $ctx['source'] . ', to translate)';
         }
         $captionsFile = docs_captions_file($ctx, $iso);
         $sourceCaptions = docs_load_captions($ctx, $ctx['source']);
@@ -1162,7 +1181,7 @@ function docs_cmd_status(array $ctx, bool $json): int
     echo "Docs of {$ctx['module']} {$ctx['version']} - languages: " . implode(' ', $ctx['languages']) . " (source: {$ctx['source']})\n";
     foreach (array_merge(['*'], $ctx['languages']) as $iso) {
         $list = array_values(array_filter($issues, static fn (array $i): bool => $i['lang'] === $iso));
-        foreach ([['manual', 'manual.md'], ['marketing', 'marketing.json'], ['screenshots', 'screenshots.json']] as [$kind, $name]) {
+        foreach ([['manual', 'manual.md'], ['marketing', 'marketing.json'], ['screenshots', 'screenshots.json'], ['faq', 'faq.json']] as [$kind, $name]) {
             if ($iso === '*') {
                 break;
             }
@@ -1489,9 +1508,9 @@ function docs_cmd_build(array $ctx, array $flags): int
 function docs_cmd_mark_translated(array $ctx, array $args): int
 {
     $target = $args[0] ?? '';
-    $kinds = isset($args[1]) ? [$args[1]] : ['manual', 'marketing', 'screenshots'];
-    if ($target === '' || array_diff($kinds, ['manual', 'marketing', 'screenshots']) !== []) {
-        fwrite(STDERR, "Usage: ps-module docs mark-translated <iso|all> [manual|marketing|screenshots]\n");
+    $kinds = isset($args[1]) ? [$args[1]] : ['manual', 'marketing', 'screenshots', 'faq'];
+    if ($target === '' || array_diff($kinds, ['manual', 'marketing', 'screenshots', 'faq']) !== []) {
+        fwrite(STDERR, "Usage: ps-module docs mark-translated <iso|all> [manual|marketing|screenshots|faq]\n");
 
         return 2;
     }
@@ -1536,6 +1555,13 @@ function docs_cmd_mark_translated(array $ctx, array $args): int
             $data['_meta']['translated_from'] = docs_marketing_hashes($source);
             docs_write_json(docs_content_file($ctx, $iso, 'marketing'), $data);
             echo "  $iso marketing.json: recorded as translated from the current {$ctx['source']} text\n";
+        }
+        if (in_array('faq', $kinds, true)) {
+            [$recorded, $message] = docs_mark_faq_translated($ctx, $iso);
+            echo $message . "\n";
+            if (!$recorded) {
+                $code = 1;
+            }
         }
         if (in_array('screenshots', $kinds, true) && docs_frames_enabled($ctx)) {
             $source = docs_load_captions($ctx, $ctx['source']);

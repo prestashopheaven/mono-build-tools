@@ -27,6 +27,8 @@
  *   - extra       the extra fields of the theme module heaventhemefields (resource heaventhemefields_products):
  *                 features = the <ul> list of the description (then taken out of the description), documentation_url
  *                 = the manual on the docs site in that language
+ *   - faq         the questions of docs/content/<iso>/faq.json (DOCS-12) in the FAQ module of the shop (Product FAQ &
+ *                 Rich Snippets, resource heavenproductfaq_items): own items by key, hand-made ones untouched
  * Each part can be updated on its own: publish shop --update --only=texts,images,features,reference,category,
  * changelog,extra. A part whose webservice resource the shop lacks is skipped with a note.
  */
@@ -34,7 +36,7 @@
 declare(strict_types=1);
 
 /** The parts of a product that publish shop --update can write (--only=...). */
-const PUBLISH_SHOP_PARTS = ['texts', 'images', 'features', 'reference', 'category', 'changelog', 'extra'];
+const PUBLISH_SHOP_PARTS = ['texts', 'images', 'features', 'reference', 'category', 'changelog', 'extra', 'faq'];
 
 /** PrestaShop minor versions, oldest first: the values of the feature "PrestaShop versions". */
 const PUBLISH_SHOP_PS_MINORS = ['1.7', '8.0', '8.1', '8.2', '9.0', '9.1', '9.2', '9.3', '9.4', '9.5'];
@@ -44,6 +46,11 @@ const PUBLISH_SHOP_CHANGELOG_RESOURCE = 'heavenproductchangelog_entries';
 
 /** The webservice resource of the theme's extra product fields (heaventhemefields 1.7.0+). */
 const PUBLISH_SHOP_EXTRA_RESOURCE = 'heaventhemefields_products';
+
+/** The webservice resource of Product FAQ & Rich Snippets (heavenproductfaq) and its XML node. */
+const PUBLISH_SHOP_FAQ_RESOURCE = 'heavenproductfaq_items';
+
+const PUBLISH_SHOP_FAQ_NODE = 'heavenproductfaq_item';
 
 /**
  * The parts of an --only=a,b option (all parts without it).
@@ -499,4 +506,109 @@ function publish_shop_sync_extra(array $ws, int $productId, array $featuresHtml,
     }
 
     return $report;
+}
+
+/**
+ * The FAQ of the module for the shop (DOCS-12): per question id (in the order of the source language) the question and
+ * the answer HTML per module language; a language without its own faq.json uses the source language.
+ *
+ * @param array<string, mixed> $ctx
+ *
+ * @return list<array{key: string, question: array<string, string>, answer: array<string, string>}>
+ */
+function publish_shop_faq_plan(array $ctx): array
+{
+    require_once __DIR__ . '/docs-faq.php';
+    $source = (string) ($ctx['languages'][0] ?? 'en');
+    $read = static function (string $iso) use ($ctx): array {
+        $data = json_decode((string) @file_get_contents($ctx['repo'] . "/docs/content/$iso/faq.json"), true);
+
+        return is_array($data) ? docs_faq_items($data) : [];
+    };
+    $sourceItems = $read($source);
+    $plan = [];
+    foreach ($sourceItems as $id => $item) {
+        $plan[$id] = ['key' => $id, 'question' => [$source => $item['question']], 'answer' => [$source => docs_faq_html($item['answer'])]];
+    }
+    foreach ((array) $ctx['languages'] as $iso) {
+        if ($iso === $source) {
+            continue;
+        }
+        foreach ($read((string) $iso) as $id => $item) {
+            if (isset($plan[$id])) {
+                $plan[$id]['question'][$iso] = $item['question'];
+                $plan[$id]['answer'][$iso] = docs_faq_html($item['answer']);
+            }
+        }
+    }
+
+    return array_values($plan);
+}
+
+/**
+ * Keeps the product's questions in the FAQ module (heavenproductfaq_items) in step with faq.json: its own items (key
+ * = the question id) are added, updated (question, answer, position) and removed when the id is gone; items made by
+ * hand (no key) are never touched. Returns lines for the report.
+ *
+ * @param array{api: string, key: string} $ws
+ * @param list<array{key: string, question: array<string, string>, answer: array<string, string>}> $faq
+ * @param array<int, array{iso: string, name: string, module: string|null}> $languages
+ *
+ * @return string[]
+ */
+function publish_shop_sync_faq(array $ws, int $productId, array $faq, array $languages, string $source, bool $dryRun): array
+{
+    $rows = (array) (publish_shop_ws($ws, 'GET', PUBLISH_SHOP_FAQ_RESOURCE, ['display' => 'full', 'filter[id_product]' => "[$productId]"])['body'][PUBLISH_SHOP_FAQ_RESOURCE] ?? []);
+    $byKey = [];
+    foreach ($rows as $row) {
+        if (is_array($row) && (string) ($row['key'] ?? '') !== '') {
+            $byKey[(string) $row['key']] = $row;
+        }
+    }
+    $current = static function (array $row, string $field): array {
+        $values = [];
+        foreach ((array) ($row[$field] ?? []) as $l) {
+            if (is_array($l)) {
+                $values[(int) ($l['id'] ?? 0)] = (string) ($l['value'] ?? '');
+            }
+        }
+
+        return $values;
+    };
+    $report = ['add' => 0, 'update' => 0, 'remove' => 0];
+    foreach ($faq as $position => $item) {
+        $question = publish_shop_lang_values($item['question'], $languages, 255, $source);
+        $answer = publish_shop_lang_values($item['answer'], $languages, 0, $source);
+        $row = $byKey[$item['key']] ?? null;
+        unset($byKey[$item['key']]);
+        if ($row === null) {
+            ++$report['add'];
+            if (!$dryRun) {
+                publish_shop_ws($ws, 'POST', PUBLISH_SHOP_FAQ_RESOURCE, [], publish_shop_xml(PUBLISH_SHOP_FAQ_NODE, ['id_product' => (string) $productId, 'key' => $item['key'], 'position' => (string) $position, 'active' => '1'], ['question' => $question, 'answer' => $answer]));
+            }
+            continue;
+        }
+        $differs = static fn (array $wanted, array $have): bool => array_filter($wanted, static fn (string $v, int $id): bool => trim($have[$id] ?? '', " \n\r\t") !== trim($v, " \n\r\t"), ARRAY_FILTER_USE_BOTH) !== [];
+        $multilang = array_filter(['question' => $differs($question, $current($row, 'question')) ? $question : [], 'answer' => $differs($answer, $current($row, 'answer')) ? $answer : []]);
+        $samePosition = (int) ($row['position'] ?? -1) === $position;
+        if ($multilang === [] && $samePosition) {
+            continue;
+        }
+        ++$report['update'];
+        if (!$dryRun) {
+            publish_shop_ws($ws, 'PUT', PUBLISH_SHOP_FAQ_RESOURCE . '/' . (int) $row['id'], [], publish_shop_xml(PUBLISH_SHOP_FAQ_NODE, ['id' => (string) (int) $row['id'], 'position' => (string) $position], $multilang));
+        }
+    }
+    foreach ($byKey as $row) {
+        ++$report['remove'];
+        if (!$dryRun) {
+            publish_shop_ws($ws, 'DELETE', PUBLISH_SHOP_FAQ_RESOURCE . '/' . (int) $row['id']);
+        }
+    }
+
+    return array_values(array_filter([
+        $report['add'] > 0 ? "add {$report['add']}" : '',
+        $report['update'] > 0 ? "update {$report['update']}" : '',
+        $report['remove'] > 0 ? "remove {$report['remove']}" : '',
+    ]));
 }

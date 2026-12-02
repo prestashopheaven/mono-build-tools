@@ -185,6 +185,10 @@ function publish_cmd_shop(array $ctx, bool $dryRun, bool $force = false, bool $u
         $report = publish_shop_sync_changelog($ws, $id, $plan['changelog'], $languages, false);
         echo '  changelog: ' . ($report === [] ? 'nothing to add' : implode(', ', $report)) . "\n";
     }
+    if ($plan['faq'] !== [] && publish_shop_has_resource($ws, PUBLISH_SHOP_FAQ_RESOURCE)) {
+        $report = publish_shop_sync_faq($ws, $id, $plan['faq'], $languages, $plan['source'], false);
+        echo '  faq: ' . ($report === [] ? 'nothing to add' : implode(', ', $report)) . "\n";
+    }
     if ($hasExtra) {
         $report = publish_shop_sync_extra($ws, $id, publish_shop_extra_features($plan, $languages), publish_shop_extra_documentation($ctx, $languages), false);
         echo '  extra fields: ' . ($report === [] ? 'nothing to fill' : implode(', ', $report)) . "\n";
@@ -259,6 +263,7 @@ function publish_shop_update(array $ws, array $ctx, array $plan, array $language
     $oldImages = publish_shop_image_ids($before);
     $hasExtra = ($want('extra') || $want('texts')) && publish_shop_has_resource($ws, PUBLISH_SHOP_EXTRA_RESOURCE);
     $hasChangelog = $want('changelog') && publish_shop_has_resource($ws, PUBLISH_SHOP_CHANGELOG_RESOURCE);
+    $hasFaq = $want('faq') && $plan['faq'] !== [] && publish_shop_has_resource($ws, PUBLISH_SHOP_FAQ_RESOURCE);
     // With the theme's extra field "Features" the <ul> list goes there and out of the description.
     $multilang = $want('texts') ? publish_shop_multilang($hasExtra ? publish_shop_plan_without_list($plan) : $plan, $languages) : [];
     unset($multilang['link_rewrite']); // the friendly URL is never changed on an existing product (SEO, hand edits)
@@ -310,6 +315,9 @@ function publish_shop_update(array $ws, array $ctx, array $plan, array $language
     if ($want('changelog')) {
         printf("  %-17s %s\n", 'changelog', $hasChangelog ? count($plan['changelog']) . ' version(s) from CHANGELOG.md, in sync' : 'skipped: the shop has no ' . PUBLISH_SHOP_CHANGELOG_RESOURCE . ' (Product Changelog 1.4.0+, key GET/POST/PUT)');
     }
+    if ($want('faq')) {
+        printf("  %-17s %s\n", 'faq', $plan['faq'] === [] ? 'skipped: no docs/content/' . $plan['source'] . '/faq.json (DOCS-12)' : ($hasFaq ? count($plan['faq']) . ' question(s) from faq.json, in sync' : 'skipped: the shop has no ' . PUBLISH_SHOP_FAQ_RESOURCE . ' (Product FAQ & Rich Snippets, key GET/POST/PUT/DELETE)'));
+    }
     if ($want('extra') || $want('texts')) {
         printf("  %-17s %s\n", 'extra fields', $hasExtra ? 'Features list and documentation link' : 'skipped: the shop has no ' . PUBLISH_SHOP_EXTRA_RESOURCE . ' (heaventhemefields 1.7.0+); the list stays in the description');
     }
@@ -325,6 +333,10 @@ function publish_shop_update(array $ws, array $ctx, array $plan, array $language
         if ($hasExtra) {
             $report = publish_shop_sync_extra($ws, $id, publish_shop_extra_features($plan, $languages), publish_shop_extra_documentation($ctx, $languages), true);
             printf("  %-17s %s\n", '', $report === [] ? 'extra fields already filled' : implode(', ', $report));
+        }
+        if ($hasFaq) {
+            $report = publish_shop_sync_faq($ws, $id, $plan['faq'], $languages, $plan['source'], true);
+            printf("  %-17s %s\n", '', $report === [] ? 'faq already in sync' : 'faq: ' . implode(', ', $report));
         }
         echo "Dry run: nothing changed.\n";
 
@@ -429,6 +441,10 @@ function publish_shop_update(array $ws, array $ctx, array $plan, array $language
     if ($hasExtra) {
         $report = publish_shop_sync_extra($ws, $id, publish_shop_extra_features($plan, $languages), publish_shop_extra_documentation($ctx, $languages), false);
         echo '  extra fields: ' . ($report === [] ? 'already filled' : implode(', ', $report)) . "\n";
+    }
+    if ($hasFaq) {
+        $report = publish_shop_sync_faq($ws, $id, $plan['faq'], $languages, $plan['source'], false);
+        echo '  faq: ' . ($report === [] ? 'already in sync' : implode(', ', $report)) . "\n";
     }
     echo "Updated product #$id \"{$plan['name'][$plan['source']]}\" (" . implode(', ', $parts) . ')' . ($changed === [] ? '; price, tax rule, active state and stock are as they were' : '') . ".\n";
 
@@ -1062,6 +1078,7 @@ function publish_shop_plan(array $ctx): array
     $demo = publish_env($ctx, 'DEMO_SITE_URL');
     $plan['managed_features'] = publish_shop_managed_features($ctx, $demo === '' ? '' : rtrim($demo, '/') . '/' . trim(publish_env($ctx, 'DEMO_SITE_INTRO_PATH') ?: 'start', '/') . '/');
     $plan['changelog'] = publish_shop_changelog((string) @file_get_contents("$repo/CHANGELOG.md"));
+    $plan['faq'] = publish_shop_faq_plan($ctx);
 
     return $plan;
 }

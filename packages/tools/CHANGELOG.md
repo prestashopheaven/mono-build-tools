@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.10.0] - 2026-12-02
+
+### Toegevoegd
+- De FAQ van elke module (DOCS-12): `docs/content/<iso>/faq.json` (`src/docs-faq.php`). `docs init` maakt het
+  skelet en de kopieën om te vertalen, `docs status`/`check` controleert aantal (5-15), slugs, lengtes, TODO,
+  contactgegevens, AI-vermeldingen en de vertaling, `docs mark-translated <iso> faq` legt een vertaling vast.
+- `publish shop`: deel `faq` zet de vragen in de FAQ-module van de verkoopwinkel (Product FAQ & Rich Snippets,
+  `heavenproductfaq_items`): eigen items op sleutel toevoegen, bijwerken, verwijderen; handgemaakte items blijven.
+
 ## [1.9.3] - 2026-11-21
 
 ### Toegevoegd

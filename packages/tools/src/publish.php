@@ -57,7 +57,7 @@
  *                                       compatible), a short unique reference (HPDA), its category, the changelog,
  *                                       the extra fields, the cover and the framed screenshots; an existing product is
  *                                       not changed, a product with the same name stops it (--force: create anyway).
- *   ps-module publish shop --update [--only=texts,images,features,reference,category,changelog,extra] [--all]
+ *   ps-module publish shop --update [--only=texts,images,features,reference,category,changelog,extra,faq] [--all]
  *                         [--dry-run]   brings the existing product up to date, part by part (default: every part;
  *                                       publish-shop-content.php): texts (never the friendly URL), images (new ones
  *                                       uploaded first, then the old ones removed), features, reference (only the old

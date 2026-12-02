@@ -328,13 +328,14 @@ On a failure, only the module folder and the database go back to how they were b
   Sync (update server).
 - **`--update`: a new version of an existing product.** Finds the product by its reference (none: exit 1, run
   without `--update` first) and replaces what comes from the module repository; nothing else changes.
-  - Parts (`--only=texts,images,features,reference,category,changelog,extra`, default all; `--all` for every module of
+  - Parts (`--only=texts,images,features,reference,category,changelog,extra,faq`, default all; `--all` for every module of
     the workspace): features as on creation (the plain "Multistore" feature goes); reference only when it is still the
     technical name; category only when the product is in no category below Home (`docs.json > sales.category`, or
     `sales.new_category` with names and SEO texts per language); changelog from the English lines under each version of
     `CHANGELOG.md`, in every language (Product Changelog 1.4.0+, `heavenproductchangelog_entries`); extra fields
     Features (the <ul> list, then out of the description) and documentation link (heaventhemefields 1.7.0+,
-    `heaventhemefields_products`). Only what differs or is empty is written.
+    `heaventhemefields_products`); faq from `docs/content/<iso>/faq.json` (DOCS-12) in Product FAQ & Rich Snippets
+    (`heavenproductfaq_items`, own items by key, hand-made ones untouched). Only what differs or is empty is written.
   - Texts: name, short description, description, meta title and meta description in every shop language, built exactly
     as on creation. The friendly URL of an existing product never changes.
   - Images: the new set is uploaded first (cover, then the screenshots in `docs.json` order), then the texts are

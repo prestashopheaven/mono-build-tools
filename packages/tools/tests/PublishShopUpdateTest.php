@@ -225,6 +225,47 @@ final class PublishShopUpdateTest extends TestCase
     }
 
     /**
+     * The FAQ of faq.json goes into the FAQ module: new questions added, changed ones updated, removed ones deleted,
+     * hand-made items (no key) left alone; each shop language gets its own text, English when the module has none.
+     */
+    public function testTheFaqIsKeptInSync(): void
+    {
+        $faq = static fn (string $iso, string $prefix): string => (string) json_encode(['_meta' => ['module' => 'heavenfoo', 'version' => '1.1.0', 'language' => $iso], 'items' => [
+            ['id' => 'multistore', 'question' => "$prefix multistore?", 'answer' => "Yes.\n\n- per shop"],
+            ['id' => 'uninstall', 'question' => "$prefix uninstall?", 'answer' => 'Everything is removed.'],
+        ]]);
+        file_put_contents("$this->repo/docs/content/en/faq.json", $faq('en', 'Does it work with'));
+        file_put_contents("$this->repo/docs/content/nl/faq.json", $faq('nl', 'Werkt het met'));
+        $state = $this->shopState();
+        $state['faq_module'] = true;
+        $state['faq'] = [
+            '1' => ['id' => '1', 'id_product' => '12', 'key' => 'uninstall', 'position' => '5', 'question' => [['id' => '1', 'value' => 'Old']], 'answer' => [['id' => '1', 'value' => 'Old']]],
+            '2' => ['id' => '2', 'id_product' => '12', 'key' => 'gone', 'position' => '1', 'question' => [['id' => '1', 'value' => 'Removed?']], 'answer' => [['id' => '1', 'value' => 'Yes']]],
+            '3' => ['id' => '3', 'id_product' => '12', 'key' => '', 'position' => '9', 'question' => [['id' => '1', 'value' => 'By hand']], 'answer' => [['id' => '1', 'value' => 'Stays']]],
+        ];
+        $state['next_faq'] = 3;
+        $this->writeState($state);
+
+        [$code, $output] = $this->runUpdate(false, ['faq']);
+
+        $items = array_column($this->state()['faq'], null, 'key');
+        self::assertSame(0, $code);
+        self::assertStringContainsString('faq: add 1, update 1, remove 1', $output);
+        self::assertSame(['', 'multistore', 'uninstall'], array_keys($items) === [] ? [] : (static function (array $k): array {
+            sort($k);
+
+            return $k;
+        })(array_keys($items)));
+        self::assertSame([['id' => '1', 'value' => 'Does it work with multistore?'], ['id' => '2', 'value' => 'Werkt het met multistore?'], ['id' => '3', 'value' => 'Does it work with multistore?']], $items['multistore']['question']);
+        self::assertSame('<p>Yes.</p><ul><li>per shop</li></ul>', $items['multistore']['answer'][0]['value']);
+        self::assertSame(['0', '1', '1'], [$items['multistore']['position'], $items['uninstall']['position'], $items['multistore']['active']]);
+        self::assertSame('Stays', $items['']['answer'][0]['value']);
+
+        [, $output] = $this->runUpdate(false, ['faq']);
+        self::assertStringContainsString('faq: already in sync', $output);
+    }
+
+    /**
      * --only=images touches only the images: texts and features stay.
      */
     public function testOnlyTheChosenPartsAreWritten(): void

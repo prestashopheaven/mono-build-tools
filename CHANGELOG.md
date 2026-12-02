@@ -2,6 +2,13 @@
 
 All packages of this monorepo share one version. Per package details: its own `CHANGELOG.md`.
 
+## 1.10.0
+
+- `prestashopheaven/build-tools` 1.10.0: the FAQ of every module (DOCS-12, George 2026-12-02):
+  `docs/content/<iso>/faq.json`, made by `docs init`, checked and translated like the manual (`docs status`,
+  `docs mark-translated <iso> faq`), and published into the FAQ module of the sales shop (`publish shop` part `faq`,
+  Product FAQ & Rich Snippets, `heavenproductfaq_items`).
+
 ## 1.9.3
 
 - `prestashopheaven/build-tools` 1.9.3: Behat gets the shop's PrestaShop container in `PS_SHOP_CONTAINER` (a slot of the

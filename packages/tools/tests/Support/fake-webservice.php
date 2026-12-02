@@ -228,6 +228,51 @@ function fake_ws_route(array &$state, string $method, array $segments): void
             return;
         }
     }
+    // Product FAQ & Rich Snippets (state faq: list of items), when installed (state faq_module).
+    if ($resource === 'heavenproductfaq_items' && !empty($state['faq_module'])) {
+        $items = (array) ($state['faq'] ?? []);
+        if ($method === 'GET') {
+            $product = trim((string) ($_GET['filter']['id_product'] ?? ''), '[]');
+            fake_ws_json(['heavenproductfaq_items' => array_values(array_filter($items, static fn (array $i): bool => $product === '' || (string) $i['id_product'] === $product))]);
+
+            return;
+        }
+        if ($method === 'DELETE' && isset($segments[1], $items[$segments[1]])) {
+            unset($state['faq'][$segments[1]]);
+            fake_ws_json([]);
+
+            return;
+        }
+        $node = simplexml_load_string((string) file_get_contents('php://input'))->heavenproductfaq_item;
+        $fields = [];
+        foreach (['question', 'answer'] as $field) {
+            if (isset($node->$field)) {
+                $fields[$field] = [];
+                foreach ($node->$field->language as $language) {
+                    $fields[$field][] = ['id' => (string) $language['id'], 'value' => (string) $language];
+                }
+            }
+        }
+        foreach (['id_product', 'key', 'position', 'active'] as $field) {
+            if (isset($node->$field)) {
+                $fields[$field] = (string) $node->$field;
+            }
+        }
+        if ($method === 'POST') {
+            $id = (string) ((int) ($state['next_faq'] ?? 0) + 1);
+            $state['next_faq'] = (int) $id;
+            $state['faq'][$id] = ['id' => $id] + $fields;
+            fake_ws_json(['heavenproductfaq_item' => ['id' => (int) $id]]);
+
+            return;
+        }
+        if ($method === 'PUT' && isset($segments[1], $items[$segments[1]])) {
+            $state['faq'][$segments[1]] = array_merge($items[$segments[1]], $fields);
+            fake_ws_json(['heavenproductfaq_item' => ['id' => (int) $segments[1]]]);
+
+            return;
+        }
+    }
     fake_ws_error(405, "$method $resource is not supported by the fake");
 }
 
