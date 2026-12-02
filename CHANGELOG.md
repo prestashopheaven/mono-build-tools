@@ -2,6 +2,13 @@
 
 All packages of this monorepo share one version. Per package details: its own `CHANGELOG.md`.
 
+## 1.10.2
+
+- `prestashopheaven/build-tools` 1.10.2: `publish demo` also clears the theme's combined CSS/JS (CCC) after the
+  module install or upgrade (`Media::clearCache()`: files removed, version raised, so the file name changes for
+  browsers and the CDN). PrestaShop clears only the Symfony cache on a module upgrade, so the demo kept serving the
+  old CSS of a module (heaveneventcalendar 1.0.1: the 1.0.0 bundle, long titles overflowing their day).
+
 ## 1.10.1
 
 - `prestashopheaven/build-tools` 1.10.1: the multistore check of the shop tests ("values per shop and group", the

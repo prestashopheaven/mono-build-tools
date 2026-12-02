@@ -22,10 +22,12 @@
  * 2. swaps the directories (the old one is kept until the end);
  * 3. runs `bin/console prestashop:module install|upgrade <module>` (install when the module is not installed yet);
  * 4. gives the limited demo profile(s) the rights on the module's pages, not the right to uninstall it (--rights);
- * 5. clears the cache; on a failure in 3 the old directory comes back.
+ * 5. clears the cache: the Symfony cache and the theme's combined CSS/JS (CCC) files; on a failure in 3 the old
+ *    directory comes back.
  * Prints "DEMO-OK <installed version>" at the end; exit code 0 = done.
  *
  *   php demo-install.php --rights <module>   only step 4 (also by hand, for a module that is installed already)
+ *   php demo-install.php --media-cache       only the CCC part of step 5
  */
 
 declare(strict_types=1);
@@ -43,6 +45,35 @@ if (($argv[1] ?? '') === '--rights') {
     require 'config/config.inc.php';
     demo_rights($module);
     exit(0);
+}
+
+if (($argv[1] ?? '') === '--media-cache') {
+    if (!is_file('config/config.inc.php')) {
+        fwrite(STDERR, "Usage (in the root of the shop): php demo-install.php --media-cache\n");
+        exit(2);
+    }
+    require 'config/config.inc.php';
+    demo_media_cache();
+    exit(0);
+}
+
+/**
+ * Empties the combined CSS/JS files (CCC) of every theme and raises their version, so the next visit combines the
+ * module's new assets and the file name (and so every browser and CDN copy) changes. PrestaShop clears only the
+ * Symfony cache on a module upgrade: with CCC on, the shop kept serving the old CSS of the module until someone
+ * cleared the cache by hand (heaveneventcalendar 1.0.1 on the demo, 2026-12-02: the 1.0.0 bundle of 17 November).
+ */
+function demo_media_cache(): void
+{
+    // Media::clearCache() empties the folders of the theme of the context and raises PS_CCCJS/CCCCSS_VERSION.
+    Media::clearCache();
+    $removed = 0;
+    foreach (glob(_PS_ALL_THEMES_DIR_ . '*/assets/cache/*', GLOB_NOSORT) ?: [] as $file) {
+        if (basename($file) !== 'index.php' && is_file($file) && unlink($file)) {
+            ++$removed;
+        }
+    }
+    echo 'Theme CSS/JS cache cleared (CCC version raised' . ($removed > 0 ? ", $removed more file(s) of other themes" : '') . ").\n";
 }
 
 /**
@@ -191,6 +222,11 @@ if ($rightsCode !== 0) {
     echo "The rights of the demo profile(s) could not be set (exit $rightsCode): grant them by hand.\n";
 }
 demo_console($php, 'cache:clear --env=prod --no-warmup');
+// The theme's combined CSS/JS, in a separate process (it loads PrestaShop): see demo_media_cache().
+passthru(escapeshellarg($php) . ' ' . escapeshellarg(__FILE__) . ' --media-cache 2>&1', $mediaCode);
+if ($mediaCode !== 0) {
+    echo "The theme's CSS/JS cache could not be cleared (exit $mediaCode): clear the cache in Advanced Parameters > Performance.\n";
+}
 
 // The version PrestaShop now has in ps_module (the installed one, not the one in the file).
 // $module is checked above ([a-z0-9] only), so it is safe inside the SQL string.

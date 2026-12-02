@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.10.2] - 2026-12-02
+
+### Opgelost
+- `publish demo` leegt na het installeren of upgraden van de module ook de samengevoegde CSS/JS (CCC) van het thema
+  (`Media::clearCache()`: bestanden weg, versie omhoog, dus een nieuwe bestandsnaam voor browsers en de CDN). PrestaShop
+  leegt bij een module-upgrade alleen de Symfony-cache; de demo bleef daardoor de oude CSS van een module tonen
+  (heaveneventcalendar 1.0.1: de bundel van 1.0.0, lange titels liepen buiten hun dag).
+
 ## [1.10.1] - 2026-12-02
 
 ### Opgelost
