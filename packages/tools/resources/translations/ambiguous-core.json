@@ -1,0 +1,15 @@
+{
+    "_comment": "Texts of PrestaShop's core domains whose translation means something else than a module usually wants (`ps-module translations check` warns, Blog Transcreator retro 2026-12-03). Per domain: the English text and what the core translations mean. A module that means something else uses its own domain.",
+    "Admin.Global": {
+        "Title": "the social title of a customer (Mr, Mrs; Dutch \"Aanhef\", German \"Anrede\"), not the title of a page or an article",
+        "State": "a state or province of an address (Dutch \"Provincie\"), not a status",
+        "Order": "a customer order (Dutch \"Bestelling\"), not a sort order or position",
+        "Position": "the position in a list, not a job or a place on the page"
+    },
+    "Admin.Actions": {
+        "Order": "a customer order, not \"sort\""
+    },
+    "Shop.Theme.Global": {
+        "Title": "the social title of a customer (Mr, Mrs), not the title of a page or an article"
+    }
+}

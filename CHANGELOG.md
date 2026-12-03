@@ -2,6 +2,12 @@
 
 All packages of this monorepo share one version. Per package details: its own `CHANGELOG.md`.
 
+## 1.11.0
+
+- `prestashopheaven/build-tools` 1.11.0 (Blog Transcreator retro): `shops integration` deploys the working tree first,
+  `shops run` makes a running slot of the shared instance again from the template, and `translations check` warns on
+  core texts whose translation means something else ("Title" = social title, Dutch "Aanhef").
+
 ## 1.10.2
 
 - `prestashopheaven/build-tools` 1.10.2: `publish demo` also clears the theme's combined CSS/JS (CCC) after the

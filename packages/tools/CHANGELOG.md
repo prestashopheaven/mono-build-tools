@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.11.0] - 2026-12-03
+
+### Gewijzigd (retro heavenblogtranscreator 1.0.0)
+- `shops integration <versie>` zet eerst de code van de werkmap in de winkel (cache leeg, installeren als de module er
+  niet is): de tests draaien nooit meer op een oudere kopie in de container.
+- `shops run` maakt een slot van de gedeelde instantie dat nog draait opnieuw uit het sjabloon: een slot van een eerdere
+  run kon modules hebben die een vers sjabloon niet heeft (PrestaBlog/ETS gaven een waarschuwing in de rooktest).
+
+### Toegevoegd
+- `translations check` waarschuwt bij core-teksten waarvan de vertaling iets anders betekent dan een module meestal
+  wil (`resources/translations/ambiguous-core.json`: "Title" in Admin.Global = aanhef, "State" = provincie, ...).
+
 ## [1.10.2] - 2026-12-02
 
 ### Opgelost

@@ -299,6 +299,45 @@ function tr_extract(array $ctx): array
  */
 function tr_check_core(array $ctx, array $core): array
 {
+    return array_merge(tr_check_ambiguous($ctx, $core), tr_check_core_known($ctx, $core));
+}
+
+/**
+ * Warns about core texts whose translation means something else than a module usually wants
+ * (resources/translations/ambiguous-core.json): "Title" in Admin.Global is the social title of a customer, Dutch
+ * "Aanhef" (Blog Transcreator retro, 2026-12-03).
+ *
+ * @param array<string, mixed> $ctx
+ * @param array<string, array<string, string[]>> $core
+ *
+ * @return array<int, array{level: string, ref: string, message: string}>
+ */
+function tr_check_ambiguous(array $ctx, array $core): array
+{
+    $ambiguous = tr_read_json(__DIR__ . '/../resources/translations/ambiguous-core.json');
+    $problems = [];
+    foreach ($core as $domain => $sources) {
+        foreach ($sources as $source => $refs) {
+            $meaning = $ambiguous[$domain][$source] ?? null;
+            if (is_string($meaning)) {
+                $problems[] = ['level' => 'warning', 'ref' => $refs[0], 'message' => "'$source' in '$domain' is translated as $meaning. When the module means something else, use '{$ctx['adminDomain']}' or '{$ctx['prefix']}Shop'."];
+            }
+        }
+    }
+
+    return $problems;
+}
+
+/**
+ * The part of tr_check_core() that needs the PrestaShop catalogues: texts PrestaShop does not have stay English.
+ *
+ * @param array<string, mixed> $ctx
+ * @param array<string, array<string, string[]>> $core
+ *
+ * @return array<int, array{level: string, ref: string, message: string}>
+ */
+function tr_check_core_known(array $ctx, array $core): array
+{
     $config = tr_read_json($ctx['moduleDir'] . '/tests/phpstan/config.json');
     $dirs = [];
     foreach ((array) ($config['versions'] ?? []) as $version) {

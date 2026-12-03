@@ -147,6 +147,19 @@ switch ($command) {
     case 'integration':
         requireDocker();
         $shop = new Shop(requireVersion($args), $config);
+        if (!$shop->isReady()) {
+            fail("No running shop for PrestaShop {$shop->version}. Start one with: ps-module shops up {$shop->version}");
+        }
+        // The tests run on the code of the working tree, never on an older copy in the container (Blog Transcreator
+        // retro, 2026-12-03): copy it in, empty the cache, and install the module when it is not installed.
+        $shop->deploy($moduleDir);
+        $shop->clearCache();
+        if (empty($shop->snapshot()['installed'])) {
+            $install = $shop->console('install');
+            if (!$install['ok']) {
+                fail("Install FAILED:\n" . $install['output']);
+            }
+        }
         exit($shop->integration()['ok'] ? 0 : 1);
     case 'behat':
         requireDocker();
@@ -213,9 +226,16 @@ final class Shop
     /**
      * Starts the shop if it is not running and waits until the automatic installation has finished.
      */
-    public function up(): void
+    public function up(bool $fresh = false): void
     {
         out("\n== PrestaShop {$this->version} on port {$this->port} ==");
+        // shops run: a slot of the shared instance that is still running may hold modules or data of an earlier run
+        // (PrestaBlog/ETS in the 8.1 slot of heavenblogtranscreator gave a smoke warning): it is made again from the
+        // template. A module's own compose shop is reused as before.
+        if ($fresh && $this->slot !== null && $this->isReady()) {
+            out("Slot {$this->slot} is still running: made again from the template, so the run starts on a fresh shop.");
+            instance_slot_down((string) $this->pool, $this->slot);
+        }
         if ($this->isReady()) {
             out('Shop is already running.');
 
@@ -308,6 +328,12 @@ final class Shop
         ps_vlog($installed ? 'ready: front page answers and app/config/parameters.php exists' : 'not ready: app/config/parameters.php does not exist yet');
 
         return $installed;
+    }
+
+    /** Empties the Symfony and Smarty caches of the shop (the next request rebuilds them). */
+    public function clearCache(): void
+    {
+        $this->exec('rm -rf /var/www/html/var/cache/dev/* /var/www/html/var/cache/prod/*', 'root');
     }
 
     /** Copies a module directory into the shop (replacing what is there). */
@@ -682,7 +708,7 @@ function runMatrix(array $versions, array $flags): int
         $versionStart = microtime(true);
         $shop = new Shop($version, $config);
         $results = [];
-        $shop->up();
+        $shop->up(true);
 
         $shop->deploy($moduleDir);
         $results['install'] = $shop->console('install');
