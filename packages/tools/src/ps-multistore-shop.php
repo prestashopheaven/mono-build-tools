@@ -72,6 +72,9 @@ switch ($command) {
     case 'find-value':
         msOut(['ok' => true, 'problems' => [], 'rows' => msFindValue($module, $argv[3] ?? '')]);
         break;
+    case 'set-global':
+        msOut(msSetGlobal($module, $argv[3] ?? ''));
+        break;
     case 'enable':
     case 'disable':
         msOut(msToggleInShop($module, $command === 'enable', (int) ($argv[3] ?? 0)));
@@ -477,6 +480,34 @@ function msToggleInShop(string $module, bool $enable, int $idShop): array
     msShopLog(($enable ? 'enable' : 'disable') . ($ok ? ' succeeded' : ' failed'));
 
     return ['ok' => (bool) $ok, 'problems' => $ok ? [] : [($enable ? 'Enabling' : 'Disabling') . " the module in shop $idShop failed: " . implode(' ', $instance->getErrors())]];
+}
+
+/**
+ * Writes global configuration values of the module (testing.json > multistore_configuration, checked by
+ * msPresetConfiguration()): base64 of a JSON object of keys and values. Keys of other modules are refused.
+ *
+ * @return array{ok: bool, problems: list<string>}
+ */
+function msSetGlobal(string $module, string $encoded): array
+{
+    $values = json_decode((string) base64_decode($encoded, true), true);
+    if (!is_array($values) || $values === []) {
+        return ['ok' => false, 'problems' => ['set-global: no configuration values given']];
+    }
+    $prefix = strtoupper($module) . '_';
+    $problems = [];
+    foreach ($values as $key => $value) {
+        if (!is_string($key) || !str_starts_with($key, $prefix) || !is_scalar($value)) {
+            $problems[] = "set-global: $key is not a configuration key of $module";
+        } elseif (!Configuration::updateGlobalValue($key, (string) $value)) {
+            $problems[] = "set-global: writing $key failed";
+        } else {
+            msShopLog("set-global: $key = $value");
+        }
+    }
+    Configuration::resetStaticCache();
+
+    return ['ok' => $problems === [], 'problems' => $problems];
 }
 
 /**

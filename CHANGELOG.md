@@ -2,6 +2,11 @@
 
 All packages of this monorepo share one version. Per package details: its own `CHANGELOG.md`.
 
+## 1.12.0
+
+- `prestashopheaven/build-tools` 1.12.0 (Newsletter Bridge): `testing.json > multistore_configuration` sets global values
+  of the module before the multistore round tests the configuration form per shop context.
+
 ## 1.11.0
 
 - `prestashopheaven/build-tools` 1.11.0 (Blog Transcreator retro): `shops integration` deploys the working tree first,

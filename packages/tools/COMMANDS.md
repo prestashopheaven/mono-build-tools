@@ -205,12 +205,13 @@ JavaScript of the module (`<module>/_dev/`, `views/js/`). Default `status`.
 | `db_image` | Docker image of the database (`mysql:8.0`) |
 | `base_port` | first port (`8000`) |
 | `multistore` | `true` / `false` |
+| `multistore_configuration` | global values of the module's own keys, written before the multistore round tests the configuration form per shop context (for a module that allows own values per shop only in a mode it does not start in), e.g. `{"HEAVENFOO_SHOP_MODE": "per_shop"}` |
 
 Scripts that run inside a test shop (started by `shops`, not by hand):
 - **`ps-probe.php <module> <CONFIG_PREFIX>`:** prints the installed state of the module as JSON: hooks, configuration,
   tabs, overrides, tables.
 - **`ps-multistore-shop.php <command> ...`:** commands `setup`, `isolation <module>`, `reset <module>`,
-  `keep-check <module>`, `delete-shop <module>`, `find-value <module> <value>`, `enable <module> <id_shop>` and
+  `keep-check <module>`, `delete-shop <module>`, `find-value <module> <value>`, `set-global <module> <base64 JSON>`, `enable <module> <id_shop>` and
   `disable <module> <id_shop>`. It prints one JSON line with `ok` and `problems`.
 
 ## Translations

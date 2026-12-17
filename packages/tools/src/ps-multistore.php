@@ -69,6 +69,38 @@ function msConfigurationFormTest(array $snapshot): string
 }
 
 /**
+ * The global configuration values the module asks for before the configuration form is tested
+ * (testing.json > multistore_configuration): for a module whose form only allows own values per shop in a mode it
+ * does not start in (heavennewsletterbridge: SHOP_MODE shared by default, per_shop lets a shop or group have its own
+ * values). Only keys of the module itself (its upper-case name and an underscore) with scalar values.
+ *
+ * @param array<string, mixed> $config testing.json
+ *
+ * @return array{values: array<string, string>, problems: list<string>}
+ */
+function msPresetConfiguration(array $config): array
+{
+    $preset = $config['multistore_configuration'] ?? [];
+    if (!is_array($preset)) {
+        return ['values' => [], 'problems' => ['multistore_configuration must be an object of configuration keys and values']];
+    }
+    $prefix = strtoupper((string) ($config['module'] ?? '')) . '_';
+    $values = [];
+    $problems = [];
+    foreach ($preset as $key => $value) {
+        if (!is_string($key) || $prefix === '_' || !str_starts_with($key, $prefix) || preg_match('/^[A-Z0-9_]+$/', $key) !== 1) {
+            $problems[] = "multistore_configuration: '$key' is not a configuration key of the module (it starts with $prefix)";
+        } elseif (!is_scalar($value)) {
+            $problems[] = "multistore_configuration: the value of $key must be a string, number or boolean";
+        } else {
+            $values[$key] = is_bool($value) ? ($value ? '1' : '0') : (string) $value;
+        }
+    }
+
+    return ['values' => $values, 'problems' => $problems];
+}
+
+/**
  * Runs the multistore round on a running shop. Afterwards the shop is a multistore shop with the
  * current code of the module installed.
  *
@@ -106,7 +138,14 @@ function multistoreRound(Shop $shop, array $flags = []): array
         ps_vlog('multistore: integration suite skipped (' . (empty($config['suites']['integration']) ? 'not in testing.json' : '--skip-integration') . ')');
     }
 
-    // 2. Back office: the configuration page per shop context (before the markers, see below).
+    // 2. Back office: the configuration page per shop context (before the markers, see below). A module that needs a
+    // global mode for own values per shop sets it first (testing.json > multistore_configuration).
+    $preset = msPresetConfiguration($config);
+    if ($preset['problems'] !== []) {
+        $results['multistore: configuration before the form test'] = ['ok' => false, 'output' => implode("\n", $preset['problems'])];
+    } elseif ($preset['values'] !== []) {
+        $results['multistore: configuration before the form test'] = msResult(msShopScript($shop, 'set-global', $name . ' ' . base64_encode((string) json_encode($preset['values']))));
+    }
     $formTest = msConfigurationFormTest($snapshot);
     if ($formTest === 'form') {
         $results['multistore: configuration page per shop context'] = msBackOfficeForm($shop, (int) ($setup['ids']['shop2'] ?? 2), (int) ($setup['ids']['group2'] ?? 2));

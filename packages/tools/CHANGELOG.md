@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.12.0] - 2026-12-17
+
+### Toegevoegd (heavennewsletterbridge 1.0.0)
+- `testing.json > multistore_configuration`: globale waarden van de eigen sleutels van de module die de multistore-ronde
+  schrijft voordat hij het configuratieformulier per winkelcontext test (`ps-multistore-shop.php set-global`). Voor een
+  module die eigen waarden per winkel alleen toestaat in een modus waarin hij niet start (Newsletter Bridge: standaard
+  "shared", eigen waarden per winkel met `SHOP_MODE` = `per_shop`). Sleutels van andere modules worden geweigerd.
+
 ## [1.11.0] - 2026-12-03
 
 ### Gewijzigd (retro heavenblogtranscreator 1.0.0)
